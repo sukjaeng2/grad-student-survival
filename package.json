@@ -1,0 +1,29 @@
+{
+  "name": "grad-student-survival",
+  "private": true,
+  "type": "module",
+  "version": "1.2.0",
+  "scripts": {
+    "dev": "vite",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "simulate": "tsx scripts/simulate_balance.ts",
+    "build": "npm run typecheck && vite build && node scripts/standalone.mjs",
+    "e2e": "tsx scripts/e2e.ts",
+    "review:art": "tsx scripts/art_review.ts",
+    "playthrough": "tsx scripts/playthrough.ts",
+    "format": "prettier --write src scripts tests vite.config.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "esbuild": "~0.28.2",
+    "galmuri": "^2.38.1",
+    "playwright-core": "^1.58.2",
+    "prettier": "3.6.2",
+    "tsx": "^4.20.6",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0",
+    "vitest": "^4.0.17"
+  }
+}
