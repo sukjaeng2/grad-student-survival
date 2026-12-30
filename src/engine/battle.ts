@@ -11,7 +11,7 @@ export const gunPower = [20, 12, 10, 15, 12, 6, 52, 22, 36, 45, 43, 21, 112, 76,
 export function weaponDamage(id: number, level: number) {
   return gunPower[id] * (1 + (level - 1) * (id >= 12 && id <= 14 ? 0.19 : 0.31))
 }
-const bossLife = [0, 720, 2100, 6300, 15500, 32500, 51000, 76000, 310000]
+const bossLife = [0, 720, 2100, 6300, 15500, 32500, 51000, 76000, 265000]
 const minLife = [0, 5.5, 5.5, 6, 6, 6.5, 7, 7, 8]
 const minionPool = new Pool(() => new Unit())
 const missilePool = new Pool(() => new Missile())
@@ -104,9 +104,7 @@ export class Battle {
     this.compute()
     if (this.bossId !== -1) {
       this.boss = this.spawn(40 + this.bossId, 265, -Math.PI * 0.65)
-      // The final committee also seals weapons and blocks income. Avoid multiplying all three pressures.
-      const lifeScale = n === 60 ? 1 + (this.difficulty - 1) * 0.68 : this.difficulty
-      this.boss.max = this.boss.hp = bossLife[this.bossId + 1] * lifeScale
+      this.boss.max = this.boss.hp = bossLife[this.bossId + 1] * this.difficulty
       this.boss.speed = 36 * this.speed
       this.boss.pulse = 100
       this.count = Math.ceil(this.count * 0.48)
@@ -249,16 +247,16 @@ export class Battle {
       type,
       Math.min(300, 268 + random(r) * 34),
       random(r) * Math.PI * 2,
-      lead ? (r.round < 10 ? 11 : r.round < 20 ? 6.5 : 3.2) : 1,
+      lead ? (r.round < 10 ? 1.35 : r.round < 20 ? 2.4 : 3.2) : 1,
     )
     this.sent++
     if (this.crystals < 3 && random(r) < 0.013) this.spawn(35, baseRange + 10 + random(r) * 37)
   }
   private submit(id: number) {
     const u = this.spawn(50 + id, id === 7 ? 195 : 262, -1.52 + (id - 10) * 0.72 + (id < 9 ? 1.4 : 0))
-    const power = [38, 118, 300, 125, 395, 245, 610, 245, 335, 840, 605, 1120, 1260][id]
+    const power = [38, 118, 175, 125, 295, 245, 560, 245, 335, 840, 605, 1120, 1260][id]
     u.max = u.hp = this.strength * power * (this.r.round === 57 ? 3.3 : this.r.round >= 58 ? 1.15 : 1)
-    u.speed = this.speed * [30, 112, 50, 39, 50, 47, 50, 181, 46, 32, 98, 58, 41][id]
+    u.speed = this.speed * [30, 112, 42, 39, 50, 47, 50, 181, 46, 32, 98, 58, 41][id]
     u.shield = u.hp * 0.26
     u.pulse = id === 0 ? 24 : id === 11 ? 30 : id === 6 ? 65 : 120
     if (id === 5) this.jammed = this.r.weapons.find((w) => dry.includes(w.id))?.id ?? -1
@@ -555,8 +553,7 @@ export class Battle {
             hit *= 1.5
             break
         }
-        if (k === 47) hit += maxHP(r) * (0.55 + r.difficulty * 0.025)
-        else if (k >= 44) hit += maxHP(r) * [0.27, 0.31, 0.33][k - 44] * this.difficulty
+        if (k >= 44) hit += maxHP(r) * [0.24, 0.27, 0.32, 0.44][k - 44] * this.difficulty
         this.barrage(u, hit * (t > 1800 ? 1 + (t - 1800) / 300 : 1), msg)
       }
       return

@@ -913,6 +913,18 @@ describe('checkpoint data and prestige', () => {
     expect(checkpoint()).toBeNull()
   })
 
+  it('resumes a 1.2.0 event checkpoint with its rewards already applied', () => {
+    memory()
+    const r = run(14, [0, 1])
+    eventEffect(r, events[0].choices[0].effect)
+    expect(write('run', { ...r, storyRound: 14, recentEvents: [5, 0] })).toBe(true)
+    const saved = checkpoint()!
+    expect(saved).toMatchObject({ round: 14, gold: r.gold, stats: r.stats, hp: r.hp, elite: false })
+    advance(saved)
+    expect(saved.round).toBe(15)
+    expect(saved.pending).toBe(0)
+  })
+
   it('rejects malformed JSON, an incomplete record, invalid weapon IDs and missing storage', () => {
     const values = memory()
     values.set(key + 'run', '{')

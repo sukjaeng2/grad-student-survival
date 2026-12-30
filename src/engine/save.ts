@@ -1,5 +1,5 @@
 import { difficulties, journals, perks, stats, weapons } from '../data/catalog'
-import { enemies, events, relics, rules } from '../data/contentDb'
+import { enemies, relics, rules } from '../data/contentDb'
 import { cap, type Run } from './run'
 
 export type Meta = { fame: number; unlocks: number[]; best: number; wins: number }
@@ -86,17 +86,7 @@ export function checkpoint(): Run | null {
     !ids(r.accepted, journals.length)
   )
     return null
-  // Pre-1.2 checkpoints were saved in combat and have no story history.
-  if (r.recentEvents === undefined) r.recentEvents = []
-  if (r.storyRound === undefined) r.storyRound = 0
-  if (
-    !ids(r.recentEvents, events.length) ||
-    !unique(r.recentEvents) ||
-    !integer(r.storyRound, 0, r.round) ||
-    (r.storyRound > 0 && !r.recentEvents.length)
-  )
-    return null
-  // Older runs and relics may pass the ordinary stat cap.
+  // Events may pass the ordinary stat cap. The same journal may accept later submissions.
   if (!ids(r.stats) || r.stats.length !== stats.length || !ids(r.perks, 6) || r.perks.length !== perks.length)
     return null
   if (

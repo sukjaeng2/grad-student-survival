@@ -127,7 +127,7 @@ export const journals = [
     'Transfer',
   ),
   journal(47, 'Cell Revision', 45.5, '#27d7a1', '높은 체력 · 보충 그림 15기의 호위'),
-  journal(48, 'Science Revision', 44.7, '#5787ff', '5초간 사거리 −20% · 고속 관통'),
+  journal(48, 'Science Revision', 44.7, '#5787ff', '첫 5초 사거리 −20% · 고속 방어 관통'),
   journal(52, 'Nature Revision', 50.5, '#fd455f', '방어 40% 관통 · 실드 재생과 주력 무기 3초 봉인'),
   journal(53, 'NEJM / Lancet 검증단', 90, '#ffcf56', '높은 상태 저항 · 재분석 요구로 피해 반사', 'IF 90+'),
 ]

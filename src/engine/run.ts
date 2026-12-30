@@ -29,8 +29,6 @@ export function newRun(seed: number, difficulty: number, rules: number[], starte
     elapsed: 0,
     maxDPS: 0,
     elite: false,
-    recentEvents: [] as number[],
-    storyRound: 0,
     revived: false,
     papers: 0,
     if10: 0,
@@ -72,12 +70,9 @@ export function heal(r: Run) {
   r.hp = Math.min(maxHP(r), r.hp + maxHP(r) * 0.4)
   return true
 }
-export function incomeAmount(r: Run, value: number) {
-  if (r.round === 60) return 0
-  return Math.round(value * (1 + r.stats[4] * 0.06 + (has(r, 4) ? 0.12 : 0)) * (r.elite ? 1.6 : 1))
-}
 export function income(r: Run, value: number) {
-  const gain = incomeAmount(r, value)
+  if (r.round === 60) return 0
+  const gain = Math.round(value * (1 + r.stats[4] * 0.06 + (has(r, 4) ? 0.12 : 0)) * (r.elite ? 1.6 : 1))
   r.gold += gain
   return gain
 }

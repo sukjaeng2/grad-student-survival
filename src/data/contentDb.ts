@@ -492,12 +492,11 @@ export type Effect = Partial<
   >
 >
 
-type EventChoice = { label: string; outcome: string; effect: Effect }
 export interface EventCard {
   title: string
   phase: 'student' | 'prof'
   situation: string
-  choices: [EventChoice, EventChoice]
+  choices: { label: string; outcome: string; effect: Effect }[]
 }
 
 export const events: EventCard[] = [

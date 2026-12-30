@@ -139,7 +139,8 @@ async function run() {
         }
         const snapshots: string[] = []
         const ranks: string[] = [],
-          stories: number[] = [],
+          routes: number[] = [],
+          eliteRounds: number[] = [],
           promotions: number[] = []
         const portraits = new Map<string, string>()
         const hitOnEntry: number[] = []
@@ -216,25 +217,18 @@ async function run() {
             hit('go')
             continue
           }
-          if (one('path')) throw Error('Unexpected battle mode picker')
-          if (one('choice')) {
-            const options = all('choice')
-            if (options.length !== 2 || document.querySelectorAll('[data-act=choice]').length !== 2)
-              throw Error('Expected two available story options')
-            const [, hp, max] = document
-              .querySelector('.storyFunds')!
-              .textContent!.match(/HP (\d+) \/ (\d+)/)!
-            const score = (el: HTMLButtonElement) => {
-              const gold = Number(el.innerText.match(/([+-]\d+)G/)?.[1] ?? 0)
-              const heal = Number(el.innerText.match(/HP ([+-]\d+)/)?.[1] ?? 0)
-              return gold + (+hp * 2 < +max ? 1000 * heal : 0)
-            }
-            stories.push(last + 1)
-            options[Number(score(options[1]) > score(options[0]))].click()
-            if (!one('speed') || one('next') || one('choice'))
-              throw Error('Story did not directly start combat')
+          if (one('path')) {
+            const choices = all('path')
+            if (choices.map(names).join('|') !== '일반 전투|고급 전투|이벤트')
+              throw Error('Unexpected routes at R' + (last + 1))
+            routes.push(last + 1)
+            const elite = last % 3 === 0 && last < 44
+            if (elite) eliteRounds.push(last + 1)
+            choices[Number(elite)].click()
+            if (!one('speed') || one('choice')) throw Error('Combat did not start R' + (last + 1))
             continue
           }
+          if (one('choice')) throw Error('Unexpected forced story')
           if (one('fight')) {
             hit('fight')
             continue
@@ -282,7 +276,8 @@ async function run() {
         return {
           log,
           ranks,
-          stories,
+          routes,
+          eliteRounds,
           promotions,
           distinctSprites: new Set(portraits.values()).size,
           hitOnEntry,
@@ -325,9 +320,10 @@ async function run() {
     assert.equal(result.distinctSprites, 8)
     assert.deepEqual(result.promotions, [11, 21, 31, 41, 46, 51, 56])
     assert.deepEqual(
-      result.stories,
+      result.routes,
       result.log.filter((n) => ![1, 10, 11, 20, 21, 30, 31, 40, 41, 45, 46, 50, 51, 55, 56, 60].includes(n)),
     )
+    assert.ok(result.eliteRounds.length > 0 && result.eliteRounds.length < result.routes.length)
     assert.deepEqual(
       result.ranks,
       result.log.map((round) => jobs[job(round)]),

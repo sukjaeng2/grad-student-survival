@@ -1,9 +1,8 @@
 import { recipes, starters } from '../src/data/catalog'
-import { events } from '../src/data/contentDb'
-import { chooseEvent, drawEvent, storyEffect } from '../src/engine/story'
 import {
   type Offer,
   type Run,
+  bossIndex,
   buyOffer,
   buyRelic,
   fuse,
@@ -128,20 +127,8 @@ export class Player {
       if (pick && offerCost(r, pick.o) <= budget() && (!this.build || pick.score >= 28)) buyOffer(r, pick.o)
       this.combine()
     }
-    const id = drawEvent(r)
-    if (id < 0) return -1
-    const [left, right] = events[id].choices.map((c) => storyEffect(r, c.effect))
-    const healthDelta = (right.hp ?? 0) - (left.hp ?? 0)
-    const goldDelta = (right.gold ?? 0) - (left.gold ?? 0)
-    // Choose more funding unless hurt, then prefer healing. Break ties to the left.
-    let choice = this.build
-      ? Number((r.hp < maxHP(r) * 0.5 && healthDelta ? healthDelta : goldDelta) > 0)
-      : Number(this.random() < 0.5)
-    if (!chooseEvent(r, id, choice)) {
-      choice = 1 - choice
-      if (!chooseEvent(r, id, choice)) throw new Error('돌발사건 선택 실패 R' + r.round + ' #' + id)
-    }
-    return choice
+    if (r.round > 1 && bossIndex(r.round) < 0 && bossIndex(r.round - 1) < 0)
+      r.elite = this.build ? r.hp > maxHP(r) * 0.75 && this.random() < 0.33 : this.random() < 0.5
   }
 
   rescue() {

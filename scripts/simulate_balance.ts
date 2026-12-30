@@ -14,7 +14,6 @@ const relief = [11, 21, 31, 41]
 const pressure = [8, 9, 18, 19, 28, 29, 38, 39, 57, 58, 59]
 type Job = { seed: number; difficulty: number; strategy: number; noHeal: boolean }
 type Round = {
-  choice: number
   won: boolean
   elapsed: number
   level: number
@@ -37,9 +36,7 @@ function simulate(job: Job) {
   const rounds: Round[] = []
   for (let i = 1; i <= 60; i++) {
     if (r.round !== i) throw new Error('Unexpected round ' + r.round)
-    const choice = player.prepare()
-    const expectedEvent = i > 1 && bossIndex(i) < 0 && bossIndex(i - 1) < 0
-    if (choice >= 0 !== expectedEvent) throw new Error('돌발사건 일정 불일치 R' + i)
+    player.prepare()
     const { gold, papers, if10, heals } = r
     const cost = healCost(r)
     const battle = new Battle(r)
@@ -59,7 +56,6 @@ function simulate(job: Job) {
     if (!Number.isFinite(r.hp + r.gold + r.level + battle.elapsed))
       throw new Error('Invalid run ' + JSON.stringify(job))
     rounds.push({
-      choice,
       won: battle.won,
       elapsed: battle.elapsed,
       level: r.level,
@@ -241,10 +237,6 @@ function report(trials: Trial[], ds: number[], ss: number[]) {
   const normal = trials.filter((t) => t.difficulty === 0 && t.strategy < 3)
   const cc = trials.filter((t) => t.difficulty === 2 && t.strategy === 0)
   const checks = {
-    decisions: trials.reduce((sum, t) => sum + t.rounds.filter((r) => r.choice >= 0).length, 0),
-    eventMismatches: trials.filter(
-      (t) => t.rounds.length === 60 && t.rounds.filter((r) => r.choice >= 0).length !== 44,
-    ).length,
     firstDeaths: trials.filter((t) => !t.rounds[0].won).length,
     normalWinPct: pct(normal.filter(clear).length, normal.length),
     impossibleCCPct: pct(cc.filter(clear).length, cc.length),
@@ -347,7 +339,6 @@ async function main() {
       ss.length < 4 ||
       values['no-heal'] ||
       checks.firstDeaths ||
-      checks.eventMismatches ||
       checks.tooFast ||
       checks.timeout ||
       checks.ifMismatch ||

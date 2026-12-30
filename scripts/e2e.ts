@@ -221,43 +221,46 @@ async function play(page: Page) {
   await shot('06b-journal-guide')
   await click('close')
   await click('speed', 3)
-  // Lab rules can delay the first level until after the first story.
+  const checkPaths = async () => {
+    assert.deepEqual(await page.locator('[data-act=path]:enabled strong').allTextContents(), [
+      '일반 전투',
+      '고급 전투',
+      '이벤트',
+    ])
+    assert.equal(await act('choice').count(), 0)
+  }
+  const waitForDecision = () =>
+    page.locator('[data-act=pick]:visible,[data-act=path]:visible').first().waitFor({ timeout: 18_000 })
+  // Lab rules can delay the first level until after the first route choice.
   for (let i = 0; i < 4; i++) {
-    await page
-      .locator('[data-act=pick]:visible,[data-act=choice]:visible')
-      .first()
-      .waitFor({ timeout: 18_000 })
+    await waitForDecision()
     if (await act('pick').count()) break
-    assert.equal(await page.locator('[data-act=choice]:enabled').count(), 2)
-    await click('choice', 0)
+    await checkPaths()
+    await click('path', 0)
+    assert.equal(await page.locator('.waveTitle b').innerText(), '일반 전투')
   }
   assert.equal(await act('pick').count(), 3)
   await shot('07-level-choice')
   await act('pick').first().click()
-
-  // Follow the live route into a story, then reload the resulting checkpoint.
   for (let i = 0; i < 8; i++) {
-    await page
-      .locator('[data-act=pick]:visible,[data-act=choice]:visible')
-      .first()
-      .waitFor({ timeout: 18_000 })
-    if (await act('choice').count()) break
+    await waitForDecision()
+    if (!(await act('pick').count())) break
     await act('pick').first().click()
   }
-  assert.equal(await page.locator('[data-act=choice]:enabled').count(), 2)
-  assert.equal(await act('path').count(), 0)
-  const title = await page.locator('.story h2').innerText()
-  await shot('07b-live-story')
-  await click('choice', 0)
+  await checkPaths()
+  await shot('07b-paths')
+  await click('fusion')
+  await click('close')
+  await checkPaths()
+  await click('path', 1)
   await page.locator('#arena').waitFor()
-  const storyRound = (await scene(page, 'state')).round
-  assert.equal(await page.locator('.waveTitle b').innerText(), title)
+  const highRound = (await scene(page, 'state')).round
+  assert.equal(await page.locator('.waveTitle b').innerText(), '고급 전투')
   await page.reload()
   await click('continue')
   await page.locator('#arena').waitFor()
-  assert.equal((await scene(page, 'state')).round, storyRound)
-  assert.equal(await act('choice').count(), 0)
-  assert.equal(await page.locator('.waveTitle b').innerText(), title)
+  assert.equal((await scene(page, 'state')).round, highRound)
+  assert.equal(await page.locator('.waveTitle b').innerText(), '고급 전투')
 
   await scene(page, 'shop')
   await click('reroll')
@@ -271,27 +274,32 @@ async function play(page: Page) {
   assert.equal(await act('fuse', 6).innerText(), '보유')
   await shot('09-fused')
   await click('close')
-  await scene(page, 'event')
-  await act('choice').first().waitFor()
-  assert.equal(await page.locator('[data-act=choice]:enabled').count(), 2)
+  await scene(page, 'path59')
+  await checkPaths()
+  assert.match(await page.locator('#root h2').innerText(), /CNS 합동 심사/)
+  await shot('09b-cns-paths')
+  await click('path', 2)
+  assert.equal(await act('choice').count(), 2)
   assert.equal(await act('path').count(), 0)
-  assert.equal(await page.locator('.reviewPreview img').count(), 1)
-  const storyBefore = await page.locator('.story').innerText()
-  assert.match(storyBefore, /HP 가득 참/)
-  await click('fusion')
-  await click('close')
-  assert.equal(await page.locator('.story').innerText(), storyBefore)
   await shot('10-event')
-  await click('choice', 1)
-  await page.locator('#arena').waitFor()
-  assert.equal(await act('next').count(), 0)
-  assert.match(await page.locator('#notice').innerText(), /주말은 지켰다/)
+  await page.locator('[data-act=choice]:enabled').first().click()
+  await act('next').waitFor()
+  assert.ok((await page.locator('blockquote').innerText()).length)
+  assert.equal(await act('choice').count(), 0)
+  assert.equal(await page.locator('#arena').count(), 0)
   await shot('11-event-result')
-  await scene(page, 'event59')
-  assert.equal(await page.locator('.reviewPreview img').count(), 3)
-  await shot('11b-cns-story')
-  await click('choice', 0)
+  await click('next')
   await page.locator('#arena').waitFor()
+  assert.equal((await scene(page, 'state')).round, 59)
+  assert.match(await page.locator('.waveTitle b').innerText(), /CNS/)
+  await scene(page, 'event')
+  assert.match(await act('choice', 1).innerText(), /HP 가득 참/)
+  await scene(page, 'shop')
+  await click('go')
+  await checkPaths()
+  await click('path', 0)
+  await page.locator('#arena').waitFor()
+  assert.equal(await page.locator('.waveTitle b').innerText(), '일반 전투')
   await scene(page, 'promotion')
   await act('promote').waitFor()
   await page.waitForTimeout(2_700)
@@ -373,8 +381,8 @@ async function gallery(report: Awaited<ReturnType<typeof play>>, version: string
     '레벨업 선택지',
     '조합 준비',
     '조합 결과',
-    '돌발사건 · 두 가지 선택',
-    '선택 직후 전투',
+    '이벤트 · 두 가지 선택',
+    '이벤트 결과',
     '41R 임용',
     '조교수 능력치',
     '기본 무기 Lv.1',
@@ -437,8 +445,8 @@ async function gallery(report: Awaited<ReturnType<typeof play>>, version: string
   <a href="20-stress-500.png"><img style="max-width:960px" src="20-stress-500.png" alt="500개체 부하 장면"></a>
   ${group('캐릭터 생성과 첫 연구', [1, 2, 3, 4, 5, 6])}
   <p><a href="01b-opt-out.png">자동 업데이트를 끈 상태 보기 ↗</a>　<a href="06b-journal-guide.png">저널별 심사 조건과 보상 보기 ↗</a></p>
-  ${group('강화와 조합, 돌발사건', [7, 8, 9, 10, 11])}
-  <p><a href="07b-live-story.png">초반 돌발사건 보기 ↗</a>　<a href="11b-cns-story.png">59R 합동 심사 직전 보기 ↗</a></p>
+  ${group('강화와 조합, 이벤트', [7, 8, 9, 10, 11])}
+  <p><a href="07b-paths.png">세 가지 선택지 보기 ↗</a>　<a href="09b-cns-paths.png">59R 합동 심사 직전 보기 ↗</a></p>
   ${group('교수 임용과 최종 심사', [12, 13, 22, 23, 24, 25])}
   ${group('수상 인증서와 다음 라운드', [26, 27])}
   </html>`

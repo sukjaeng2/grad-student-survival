@@ -27,7 +27,7 @@ import {
   canFuse,
   fuse,
   weapon,
-  incomeAmount,
+  pick,
   roll,
   take,
   advance,
@@ -39,10 +39,10 @@ import {
   reroll,
   rerollCost,
   valid,
+  eventEffect,
   cap,
   discount,
 } from './engine/run'
-import { drawEvent, chooseEvent, storyEffect } from './engine/story'
 import { checkpoint, read, write, initMeta, reward } from './engine/save'
 import { Battle } from './engine/battle'
 import { character, icon } from './render/pixelSprites'
@@ -110,6 +110,7 @@ let game: Run | null = null,
 let market: number[] = [],
   offers: Offer[] = [],
   eventId = 0,
+  result = '',
   points = 0,
   card: HTMLCanvasElement | undefined
 let qaMode = '',
@@ -131,11 +132,11 @@ function refreshSettings() {
     }
   }
 }
-function notice(text: string, duration = 2300) {
+function notice(text: string) {
   const n = el('notice')
   n.textContent = text
   n.getAnimations().forEach((a) => a.cancel())
-  n.animate([{ opacity: 1 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration })
+  n.animate([{ opacity: 1 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: 2300 })
 }
 function save(id: string, data: unknown) {
   if (!qaMode && !write(id, data)) notice('이 브라우저에서 기록을 저장할 수 없습니다.')
@@ -259,7 +260,7 @@ function hud(r: Run) {
  <div class="funds"><div id="gold"></div><div id="papers"></div></div>
  <div class="controls">${[1, 2, 3].map((i) => btn('speed', i + '×', i, selected(speed === i))).join('')}${btn('pause', 'Ⅱ', 0, '', false, '일시정지 (Space)')}${btn('settings', '설정')}</div></div>
  <div class="field"><canvas id="arena" width="960" height="600"></canvas>
- <div class="waveTitle"><b>${idx >= 0 ? 'BOSS &nbsp; ' + bosses[idx][0] : journal.length ? '투고 심사 &nbsp; ' + (r.round >= 57 ? 'CNS 합동 리비전' : journals[journal[0]].name) : r.storyRound === r.round ? events[r.recentEvents[r.recentEvents.length - 1]]?.title : '연구실 방어'}</b><div id="progress"></div></div>
+ <div class="waveTitle"><b>${idx >= 0 ? 'BOSS &nbsp; ' + bosses[idx][0] : journal.length ? '투고 심사 &nbsp; ' + (r.round >= 57 ? 'CNS 합동 리비전' : journals[journal[0]].name) : r.elite ? '고급 전투' : '일반 전투'}</b><div id="progress"></div></div>
  <div class="arenaFoot"><span id="count"></span>${btn('range', '사거리 ' + (prefs.range ? 'ON' : 'OFF'))}</div></div>
  <aside><div class="who">${img(character(r.female, job(r.round)), 66)}<div><b>${jobs[job(r.round)]}</b><strong>${esc(r.name)}</strong></div></div>
  <div class="stats">${stats.map((s, i) => `<div class="stat ${prof ? 'prof' : ''}" style="--t:${s[3]}" title="${statTip(r, i)}">${ico(i, s[3], 24)}<div>${s[+prof]}${prof ? `<small>구 · ${s[0]}</small>` : ''}</div><em>${r.stats[i]}</em></div>`).join('')}</div>
@@ -357,7 +358,7 @@ function recipeList(r?: Run) {
 function guide() {
   const panels = [
     () => `<div class="intro"><h3>모두 학부연구생으로 시작합니다.</h3><p>경험치를 모아 레벨을 올리면 무기와 능력치를 강화할 수 있습니다. 10R 보스를 이기면 11R부터 석사과정이 됩니다. 이후에도 보스전을 통과할 때마다 직급과 외형이 자동으로 바뀝니다.</p>
-  <h3>돌발사건에서 하나를 고르세요.</h3><p>두 선택지의 효과를 확인하세요. 선택 즉시 전투가 시작됩니다. 사건으로 얻는 능력치는 5까지 오르고, 초과분은 1당 연구비 5G로 바뀝니다.</p>
+  <h3>다음 연구를 선택하세요.</h3><p>일반 전투는 기본 보상을 줍니다. 고급 전투는 정예가 더 많이 나오며 연구비 1.6배와 추가 증강 1회를 줍니다. 이벤트를 선택하면 두 가지 대응 중 하나를 고르고 결과를 확인한 뒤 일반 전투를 시작합니다.</p>
   <h3>60라운드 동안 중앙을 지키세요.</h3><p>사방에서 몰려오는 적을 자동으로 공격합니다. 처치하면 경험치와 연구비가 들어옵니다. 체력이 0이 되거나 120초 안에 웨이브를 정리하지 못하면 연구를 종료합니다.</p>
   <h3>장비 두 개를 Lv.5까지 키워 조합하세요.</h3><p>장비는 여섯 칸입니다. 상위 무기 두 개를 다시 Lv.5로 올리면 전설을 만들 수 있습니다. 소비한 재료는 다시 등장합니다. 45R부터 심사위원은 전설 이외의 공격에 점점 강해집니다.</p>
   <h3>다음 심사를 준비하세요.</h3><p>매 1·6으로 끝나는 라운드와 54·59R에는 상점이 열립니다. 외곽의 보너스 결정을 부수려면 사거리를 올리세요. 긴급 회복은 사용할수록 비싸집니다. 60R에는 수입이 끊깁니다.</p>
@@ -420,78 +421,74 @@ function metaShop() {
     'wide',
   )
 }
-function bossPage(r: Run) {
-  const boss = bossIndex(r.round)
+function path(r: Run) {
+  const j = reviewsAt(r.round),
+    boss = bossIndex(r.round)
+  const label =
+    boss >= 0
+      ? bosses[boss][0]
+      : j.length
+        ? r.round >= 57
+          ? 'CNS 합동 심사'
+          : journals[j[0]].name
+        : '다음 연구를 선택하세요'
+  const intro =
+    boss >= 0
+      ? bosses[boss][1]
+      : j.length
+        ? j.map((i) => journals[i].tip).join(' · ')
+        : '전투를 마치면 다음 라운드로 이동합니다.'
   return frame(
-    head('BOSS  /  ' + r.round + 'R', bosses[boss][0], bosses[boss][1]) +
-      `<div class="center">${img(enemySprite(40 + boss, 0), 142)}<p>“${esc(bossIntros[boss].replace('{name}', r.name))}”</p>${boss >= 4 ? '<small>일반·상위 무기 내성 증가 · 전설 무기로 관통하세요.</small>' : ''}</div>` +
+    head((boss >= 0 ? 'BOSS' : j.length ? 'JOURNAL' : 'ROUND') + '  /  ' + r.round + 'R', label, intro) +
+      (boss >= 0
+        ? `<div class="center">${img(enemySprite(40 + boss, 0), 142)}<p>“${esc(bossIntros[boss].replace('{name}', r.name))}”</p>${boss >= 4 ? '<small>일반·상위 무기 내성 증가 · 전설 무기로 관통하세요.</small>' : ''}</div>`
+        : `<div class="grid three">${['일반 전투', '고급 전투', '이벤트'].map((name, i) => btn('path', `${ico([0, 8, 1][i], ['#77edcb', '#ff8b79', '#d9a8ff'][i], 54)}<strong>${name}</strong><p>${['안정적인 웨이브<br>기본 보상', '정예 증가<br>연구비 1.6배 · 추가 증강 1회', '선택에 따른 보상과 위험<br>결과 확인 후 일반 전투'][i]}</p>`, i, 'card')).join('')}</div>`) +
       foot(
         btn('fusion', '무기 조합', 0, recipes.some((_, i) => canFuse(r, i)) ? 'ready' : '') +
-          btn('fight', '심사 시작 ▶', 0, 'primary'),
+          (boss >= 0 ? btn('fight', '심사 시작 ▶', 0, 'primary') : ''),
       ),
     'wide',
   )
 }
-
 function effectText(r: Run, e: Effect) {
-  const after = { ...r, stats: r.stats.map((v, i) => v + (e[statKeys[i]] ?? 0)) }
-  return (
-    Object.entries(e)
-      .map(([k, v]) => {
-        const stat = statKeys.indexOf(k as (typeof statKeys)[number])
-        let value = k === 'gold' && v > 0 ? incomeAmount(after, v) : v
-        if (k === 'hp') {
-          const hp = Math.ceil(r.hp) + maxHP(after) - maxHP(r)
-          value = Math.min(maxHP(after), Math.max(1, hp + v)) - hp
-          if (!value) return v > 0 ? '<span>HP 가득 참</span>' : '<span>HP 1 유지</span>'
-        }
-        const amount = (value > 0 ? '+' : '') + value
-        const label =
-          stat >= 0
-            ? stats[stat][+(r.round > 40)] + ' ' + amount
-            : (
-                {
-                  hp: 'HP ' + amount,
-                  gold: amount + 'G',
-                  rare: '희귀 유물 ' + v + '%',
-                  haste: '적 이속 ' + amount + '%',
-                  review: '리뷰어 방어 관통 ' + amount + '%p',
-                  promotion: '진급 시 ' + amount + 'G',
-                  extra: enemies[v]?.name + ' 2기 추가',
-                } as Record<string, string>
-              )[k]
-        const cost = ['extra', 'haste', 'review'].includes(k) || v < 0
-        return `<span class="${cost ? 'cost' : 'benefit'}">${label}</span>`
-      })
-      .join('') || '<span>변화 없음</span>'
-  )
+  // Preview the same guaranteed effects, without rolling a random relic.
+  const preview = { ...r, stats: [...r.stats] }
+  eventEffect(preview, { ...e, rare: undefined })
+  return Object.entries(e)
+    .map(([k, v]) => {
+      const stat = statKeys.indexOf(k as (typeof statKeys)[number])
+      if (stat >= 0) v = preview.stats[stat] - r.stats[stat]
+      if (k === 'gold' && v > 0) v = preview.gold - r.gold
+      if (k === 'hp') {
+        const delta = Math.ceil(preview.hp) - Math.ceil(r.hp) - (maxHP(preview) - maxHP(r))
+        if (!delta) return v > 0 ? 'HP 가득 참' : 'HP 1 유지'
+        v = delta
+      }
+      const amount = (v > 0 ? '+' : '') + v
+      if (stat >= 0) return stats[stat][+(r.round > 40)] + ' ' + amount
+      return (
+        {
+          hp: 'HP ' + amount,
+          gold: amount + 'G',
+          rare: '희귀 유물 ' + v + '%',
+          haste: '적 이속 ' + amount + '%',
+          review: '리뷰어 방어 관통 ' + amount + '%p',
+          promotion: '승진 ' + amount + 'G',
+          extra: enemies[v]?.name + ' 2기 추가',
+        } as Record<string, string>
+      )[k]
+    })
+    .join(' · ')
 }
-
 function eventPage(r: Run) {
   const event = events[eventId]
-  const reviews = reviewsAt(r.round)
-  const preview = reviews.length
-    ? `<div class="reviewPreview">${reviews.map((i) => `<div>${img(enemySprite(50 + i, 0, r.round >= 57), 52)}<div><b>${journals[i].name}</b><small>${journals[i].tip}</small></div></div>`).join('')}</div>`
-    : ''
-  const options = event.choices
-    .map((c, i) =>
-      btn(
-        'choice',
-        `<b>${i ? 'B' : 'A'}</b><strong>${c.label}</strong><div class="effects">${effectText(r, storyEffect(r, c.effect))}</div>`,
-        i,
-        'card',
-      ),
-    )
-    .join('')
   return frame(
-    head('돌발사건　 /　' + r.round + 'R', event.title, event.situation) +
-      `<div class="grid two">${options}</div>` +
-      preview +
-      foot(
-        `<span class="storyFunds">HP ${Math.ceil(r.hp)} / ${maxHP(r)}　·　${money(r.gold)}</span><small>하나를 고르면 바로 전투가 시작됩니다.</small>` +
-          btn('fusion', '무기 조합', 0, recipes.some((_, i) => canFuse(r, i)) ? 'ready' : ''),
-      ),
-    'wide story',
+    head('이벤트  /  ' + r.round + 'R', event.title, event.situation) +
+      (result
+        ? `<blockquote>${result}</blockquote>` + foot(btn('next', '전투 시작 ▶', 0, 'primary'))
+        : `<div class="grid two">${event.choices.map((c, i) => btn('choice', `<strong>${c.label}</strong><p>${effectText(r, c.effect)}</p>`, i, 'card', r.gold + (c.effect.gold ?? 0) < 0)).join('')}</div>`) +
+      `<p>보유 연구비　${money(r.gold)}　·　HP ${Math.ceil(r.hp)} / ${maxHP(r)}</p>`,
+    'wide',
   )
 }
 function promotion(r: Run) {
@@ -571,7 +568,7 @@ function render() {
   if (r) {
     const bar = `<div class="mini">${jobs[job(r.round)]}　${esc(r.name)}　·　Lv.${r.level}</div>${tools()}`
     if (screen === 'shop') html = bar + shop(r)
-    if (screen === 'boss') html = bar + bossPage(r)
+    if (screen === 'path') html = bar + path(r)
     if (screen === 'event') html = bar + eventPage(r)
     if (screen === 'promotion') html = promotion(r)
     if (screen === 'battle') html = hud(r)
@@ -644,10 +641,8 @@ function combat() {
 }
 function route() {
   const r = game!
-  if (bossIndex(r.round) >= 0) return switchTo('boss')
-  eventId = drawEvent(r)
-  if (eventId < 0) combat()
-  else switchTo('event')
+  if (r.round === 1 || bossIndex(r.round - 1) >= 0) combat()
+  else switchTo('path')
 }
 function prepare() {
   const r = game!
@@ -681,7 +676,7 @@ function afterWave() {
     audio.sound('award')
     switchTo('promotion')
   } else if (r.pending) {
-    switchTo('upgrade')
+    switchTo('path')
     levelUp()
   } else prepare()
 }
@@ -799,13 +794,29 @@ function act(a: string, i = 0) {
       route()
       break
     case 'fight':
-      if (screen === 'boss') combat()
+    case 'next':
+      combat()
+      break
+    case 'path':
+      if (i === 2) {
+        const eligible = events
+          .map((e, id) => (e.phase === (r.round > 40 ? 'prof' : 'student') ? id : -1))
+          .filter(
+            (id) => id >= 0 && (id !== 6 || (r.round >= 21 && r.round <= 30)) && (id !== 7 || r.round <= 45),
+          )
+        eventId = pick(r, eligible)
+        result = ''
+        switchTo('event')
+      } else {
+        r.elite = i === 1
+        combat()
+      }
       break
     case 'choice': {
-      if (screen !== 'event' || overlay || !chooseEvent(r, eventId, i)) return
-      const outcome = events[eventId].choices[i].outcome
-      combat()
-      notice(outcome, 3500)
+      const c = events[eventId].choices[i]
+      eventEffect(r, c.effect)
+      result = c.outcome
+      render()
       break
     }
     case 'relic':
@@ -1080,9 +1091,14 @@ if (['localhost', '127.0.0.1'].includes(location.hostname) && location.search.in
         switchTo('promotion')
         return
       }
-      if (scene === 'event' || scene === 'event59') {
-        if (scene === 'event59') r.round = 59
-        eventId = scene === 'event' ? 0 : drawEvent(r)
+      if (scene === 'path59') {
+        r.round = 59
+        route()
+        return
+      }
+      if (scene === 'event') {
+        eventId = 0
+        result = ''
         switchTo('event')
         return
       }
