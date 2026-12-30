@@ -264,10 +264,20 @@ const observe = `
 function decode(images: string[]) {
   return Array.from(new Set(images.flatMap((png) => [...(signatures.get(png) ?? [])]))).sort()
 }
-async function inspectRound(page: Page, round: number, id: string): Promise<Capture> {
-  const { r, expected, frames } = scenario(round)
-  await page.evaluate(({ key, r }) => localStorage.setItem(key + 'run', JSON.stringify(r)), { key, r })
-  await page.reload()
+async function inspectRound(
+  page: Page,
+  url: string,
+  id: string,
+  fixture: ReturnType<typeof scenario>,
+): Promise<Capture> {
+  const {
+    r: { round },
+    expected,
+    frames,
+  } = fixture
+  const target = new URL(url)
+  target.searchParams.set('artRound', String(round))
+  await page.goto(target.href)
   await page.locator('[data-act=continue]').waitFor()
   const actual = await page.evaluate(async (count) => {
     const w = window as unknown as ArtWindow
@@ -338,11 +348,21 @@ async function capture(browser: Browser, url: string, id: string) {
     if (id === 'offline' && /^https?:/.test(req.url())) failures.push('offline request')
   })
   try {
+    // Seed each document before the game reads its checkpoint. In particular,
+    // file: navigation may give a new renderer a different local storage area.
+    const fixtures = rounds.map(scenario)
+    const snapshots = Object.fromEntries(fixtures.map(({ r }) => [r.round, JSON.stringify(r)]))
     await page.addInitScript({ content: observe })
-    await page.goto(url)
+    await page.addInitScript(
+      ({ storageKey, snapshots }) => {
+        const round = new URL(location.href).searchParams.get('artRound')
+        if (round && snapshots[round]) localStorage.setItem(storageKey, snapshots[round])
+      },
+      { storageKey: key + 'run', snapshots },
+    )
     const shots: Capture[] = []
-    for (const round of rounds) {
-      const entry = await inspectRound(page, round, id)
+    for (const fixture of fixtures) {
+      const entry = await inspectRound(page, url, id, fixture)
       shots.push(entry)
       console.log(entry.saved, 'expected', entry.expected.join(','), 'captured', entry.finalFrame.join(','))
     }
